@@ -1,2 +1,37 @@
-# fba-removal-reconcile
-Offline FBA removal shipment vs warehouse receiving reconciliation, with item-level discrepancies and review flags.
+# FBA Removal Reconcile · FBA 移除件到仓核对
+
+**箱子总数对上了，里头的货也对吗？** 离线对照亚马逊 FBA 移除发货明细和海外仓收货明细，按运输单号、FNSKU 和商品状态核对数量。只读文件、输出 JSON，不接 Amazon API、仓储系统或账套。
+
+| 虚构包裹 | 亚马逊发货 | 仓库记录 | 核对结果 |
+| --- | --- | --- | --- |
+| 000001 | 商品 A 6 件、B 4 件 | A 4 件、B 6 件 | 总数都是 10，但 A 少 2、B 多 2 |
+| 000002 | 商品 C 3 件 | 只记录包裹共 3 件 | 只有包裹总数，不能确认商品明细 |
+| 000003 | 商品 D 5 件 | 没有记录 | 在本次输入中未见收货记录，不等于丢失 |
+| 000004 | 商品 E 2 件 | E 2 件 | 两份文件的商品数量一致 |
+
+## 试用 / Quick start
+
+Python 3.10+，无需第三方依赖。Windows 可将 `python` 换成 `py -3`。
+
+```sh
+git clone https://github.com/s1166921-png/fba-removal-reconcile.git
+cd fba-removal-reconcile
+python reconcile.py examples/shipments.tsv examples/receipts.csv
+python -m unittest -v
+```
+
+样例故意包含异常：第一条命令退出码 `1` 但正常输出 JSON；`0` 是本批次未标记异常，`2` 是输入错误（无报告）。JSON 带原始文件行号与差异（仓库记录数量减发货数量）。
+
+## 输入与匹配 / Inputs and matching
+
+- Amazon 端使用 [FBA Removal Shipment Detail Report](https://developer-docs.amazon/sp-api/docs/report-type-values-fba#fba-removals-reports) TSV，而不是 Removal Order Detail 的申请数量。必需列：`order-id, shipment-date, fnsku, disposition, shipped-quantity, carrier, tracking-number`。发货日期用 YYYY-MM-DD 或 ISO 时间戳；当前不按日期猜匹配。
+- 仓库端使用通用 CSV：`receipt_id, carrier, tracking_number, fnsku, disposition, quantity`。`receipt_id` 是可信、唯一的收货行编号，不是包裹号；同一商品多个独立收货事件可汇总。纯包裹级行把 `fnsku` 和 `disposition` 都留空，数量须为实收件数而非箱数；同包裹不要混用总数和商品明细。
+- 两份文件均为 UTF-8，可带 BOM。每次只核对同一卖家、站点、目的仓和相关时间范围内的一批记录；仓库可在导出时筛好。编号按文本处理，保留前导零；承运商名称忽略大小写，但不猜别名。追踪号、FNSKU、商品状态按原值精确匹配（去首尾空白）。
+- 追踪号重复不一定有问题。同包裹不同商品可以分别匹配；同一包裹商品重复发货行、同一运输单号在同一承运商下指向不同订单或发货时间、重复收货行编号等情况保留为待复核，不强行累加。
+- 未看到记录不意味着没有收货、没有发货或货物丢失。即使逐商品数量一致，也仅表示提供的两个文件一致，不验证真实库存、货物状况、服务费或赔付资格。
+
+## English
+
+Compare Amazon's FBA Removal Shipment Detail TSV with a local warehouse CSV. Match carrier and tracking first, then exact FNSKU and disposition. A matching parcel total can still hide item differences; a parcel-only receipt cannot verify its contents. Preserve source line references and send ambiguous keys to review. Use only a single seller, marketplace, destination warehouse and relevant time window in each run. Do not publish real shipment or customer records in Issues.
+
+[MIT](LICENSE)

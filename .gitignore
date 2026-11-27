@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+*.csv
+*.tsv
+*.json
+!examples/receipts.csv
+!examples/shipments.tsv
