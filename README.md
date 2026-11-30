@@ -30,6 +30,12 @@ python -m unittest -v
 - 追踪号重复不一定有问题。同包裹不同商品可以分别匹配；同一包裹商品重复发货行、同一运输单号在同一承运商下指向不同订单或发货时间、重复收货行编号等情况保留为待复核，不强行累加。
 - 未看到记录不意味着没有收货、没有发货或货物丢失。即使逐商品数量一致，也仅表示提供的两个文件一致，不验证真实库存、货物状况、服务费或赔付资格。
 
+### 仓库导出怎么填 `receipt_id`？ / Warehouse receipt IDs
+
+一张收货单可以有多行。比如虚构收货单 `GRN-42` 的第 10 行记录 A 实收 6 件，第 20 行记录 B 实收 4 件。若两行都填 `GRN-42`，工具会报 `missing_or_repeated_receipt_id`。如果仓库系统确认「单号 + 行号」在本次数据范围内唯一且稳定，可分别填 `GRN-42/10` 和 `GRN-42/20`。数量填已确认的实收件数，不填预期件数；不要用 CSV 行号临时造 ID，否则重复导出可能被当成新收货。
+
+Use a stable receipt-line key, not the document number alone. For example, use `GRN-42/10` and `GRN-42/20` only if the source system guarantees those keys are stable and unique for the batch. Use actual received units, not expected units, and never substitute CSV row positions for source IDs.
+
 ## English
 
 Compare Amazon's FBA Removal Shipment Detail TSV with a local warehouse CSV. Match carrier and tracking first, then exact FNSKU and disposition. A matching parcel total can still hide item differences; a parcel-only receipt cannot verify its contents. Preserve source line references and send ambiguous keys to review. Use only a single seller, marketplace, destination warehouse and relevant time window in each run. Do not publish real shipment or customer records in Issues.
