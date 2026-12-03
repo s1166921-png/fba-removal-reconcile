@@ -22,6 +22,45 @@ python -m unittest -v
 
 样例故意包含异常：第一条命令退出码 `1` 但正常输出 JSON；`0` 是本批次未标记异常，`2` 是输入错误（无报告）。JSON 带原始文件行号与差异（仓库记录数量减发货数量）。
 
+### 同一移除单分两天到仓 / One removal order, two receiving days
+
+[Amazon 说明](https://sellercentral.amazon.com/help/hub/reference/external/G201436560?+language=en_US)：同一移除单可能分多批到货，各有运单号。每批实收后都可以核对：固定同一份发货 TSV，用包含截至当日全部实收行的 CSV 重跑。不要把单日增量 CSV 当成累计收货，也不要把还没出现在收货文件里的包裹判为丢件。
+
+同一个虚构订单分成两个包裹。保存为 `split-shipments.tsv`（保留制表符）：
+
+```text
+order-id	shipment-date	fnsku	disposition	shipped-quantity	carrier	tracking-number
+DEMO-SPLIT	2026-12-01	DEMO-FN-A	SELLABLE	2	DEMO-CARRIER	000101
+DEMO-SPLIT	2026-12-01	DEMO-FN-B	SELLABLE	3	DEMO-CARRIER	000102
+```
+
+第一天只收到第一箱。保存为 `split-day1.csv`：
+
+```csv
+receipt_id,carrier,tracking_number,fnsku,disposition,quantity
+DEMO-GRN-A/10,DEMO-CARRIER,000101,DEMO-FN-A,SELLABLE,2
+```
+
+第二天收到第二箱。另存 `split-day2.csv`，保留前一天的记录并新增实际收货行：
+
+```csv
+receipt_id,carrier,tracking_number,fnsku,disposition,quantity
+DEMO-GRN-A/10,DEMO-CARRIER,000101,DEMO-FN-A,SELLABLE,2
+DEMO-GRN-B/10,DEMO-CARRIER,000102,DEMO-FN-B,SELLABLE,3
+```
+
+```sh
+python reconcile.py split-shipments.tsv split-day1.csv
+python reconcile.py split-shipments.tsv split-day2.csv
+```
+
+| 截至 / As of | 000101 | 000102 | 退出码 / Exit |
+| --- | --- | --- | --- |
+| 第一天 / Day 1 | `item_counts_match` | `no_receipt_record` | `1` |
+| 第二天 / Day 2 | `item_counts_match` | `item_counts_match` | `0` |
+
+Keep the shipment file fixed and compare it with **cumulative actual item receipts** after each delivery. Day 1 means the second package has no receipt row in that snapshot. It does not establish carrier status, loss, or reimbursement. Day 2 means the supplied item counts agree.
+
 ## 输入与匹配 / Inputs and matching
 
 - Amazon 端使用 [FBA Removal Shipment Detail Report](https://developer-docs.amazon/sp-api/docs/report-type-values-fba#fba-removals-reports) TSV，而不是 Removal Order Detail 的申请数量。必需列：`order-id, shipment-date, fnsku, disposition, shipped-quantity, carrier, tracking-number`。发货日期用 YYYY-MM-DD 或 ISO 时间戳；当前不按日期猜匹配。
